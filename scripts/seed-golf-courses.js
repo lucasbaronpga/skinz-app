@@ -102,11 +102,30 @@ function validateCourse({ name, par, si, expectedPar }) {
   return errors
 }
 
+/**
+ * Bringt die Stroke Indizes des A-Kurses auf die 18er-Skala der vorderen Neun.
+ * Erlaubt sind zwei Schreibweisen in der Datenbank:
+ *   - 18er-Skala: genau die ungeraden Zahlen 1, 3, ..., 17 (bleiben unverändert)
+ *   - 9er-Skala:  die Folge 1 bis 9 (wird zu 2n-1 umgerechnet)
+ * Alles andere liefert null, dann wird A+B/A+C nicht angelegt.
+ */
+export function toEighteenScale(values) {
+  if (isPermutation(values, 9)) return values.map((value) => 2 * value - 1)
+
+  const odds = [1, 3, 5, 7, 9, 11, 13, 15, 17]
+
+  if (values.length === 9 && [...values].sort((first, second) => first - second).every((value, index) => value === odds[index])) {
+    return [...values]
+  }
+
+  return null
+}
+
 /** Baut die 18 Löcher eines A-Kurs-Platzes aus den 9 A-Löchern und den hinteren Neun. */
 function buildFromA(aHoles, { backPar, backSi }) {
   return {
     par: [...aHoles.par, ...backPar],
-    si: [...aHoles.si.map((value) => 2 * value - 1), ...backSi],
+    si: [...aHoles.si, ...backSi],
   }
 }
 
@@ -129,23 +148,44 @@ async function loadAKurs(sql) {
   `
   const holes = { par: rows.map((row) => Number(row.par)), si: rows.map((row) => Number(row.handicap_index)) }
   const problems = []
+  const si18 = rows.length === 9 ? toEighteenScale(holes.si) : null
 
   if (rows.length !== 9) problems.push(`A-Kurs hat ${rows.length} statt 9 Löchern in der Datenbank`)
   else {
     if (holes.par.reduce((sum, value) => sum + value, 0) !== A_KURS_EXPECTED_PAR) problems.push("A-Kurs hat nicht Par 35")
-    if (!isPermutation(holes.si, 9)) problems.push("Der Stroke Index des A-Kurses ist keine Folge 1 bis 9")
+    if (!si18) problems.push("Der Stroke Index des A-Kurses ist weder die Folge 1–9 noch die ungeraden Zahlen 1–17")
+    else holes.si = si18
   }
 
   return { holes, problems }
 }
 
 function checkOffline() {
-  const syntheticA = { par: [4, 4, 3, 5, 4, 3, 4, 4, 4], si: [1, 2, 3, 4, 5, 6, 7, 8, 9] }
+  // Die tatsächlichen Werte des A-Kurses aus der Datenbank (Stand 29.11.2026, 18er-Skala).
+  const realA = { par: [5, 3, 4, 5, 3, 4, 4, 4, 3], si: [1, 7, 3, 5, 17, 15, 9, 13, 11] }
+  const ninePointA = { par: realA.par, si: [1, 4, 2, 3, 9, 8, 5, 7, 6] }
   const problems = []
 
   FULL_COURSES.forEach((course) => problems.push(...validateCourse(course)))
-  A_COURSES.forEach((course) => {
-    problems.push(...validateCourse({ ...course, ...buildFromA(syntheticA, course) }))
+
+  for (const [label, aKurs] of [["18er-Skala", realA], ["9er-Skala", ninePointA]]) {
+    const si18 = toEighteenScale(aKurs.si)
+
+    if (!si18) {
+      problems.push(`A-Kurs (${label}) wird nicht erkannt`)
+      continue
+    }
+
+    A_COURSES.forEach((course) => {
+      problems.push(...validateCourse({ ...course, ...buildFromA({ par: aKurs.par, si: si18 }, course) }))
+    })
+  }
+
+  // Ungültige Werte dürfen nicht durchgehen.
+  const mustFail = [[1, 7, 3, 5, 17, 15, 9, 13, 12], [1, 2, 3, 4, 5, 6, 7, 8, 8], [2, 4, 6, 8, 10, 12, 14, 16, 18], [1, 7, 3]]
+
+  mustFail.forEach((values) => {
+    if (toEighteenScale(values)) problems.push(`Ungültiger A-Kurs-Index wurde akzeptiert: ${values.join(",")}`)
   })
 
   return problems
@@ -160,7 +200,7 @@ async function main() {
   }
 
   console.log(`Platzdaten geprüft: ${FULL_COURSES.length + A_COURSES.length} Plätze, Par-Summen und Stroke Indizes stimmen.`)
-  console.log("(Die A+B- und A+C-Prüfung nutzt hier eine Teststruktur für den A-Kurs.)")
+  console.log("A+B und A+C sind mit den echten A-Kurs-Werten (18er-Skala) und der 9er-Skala geprüft.")
 
   if (CHECK_ONLY) return
 
