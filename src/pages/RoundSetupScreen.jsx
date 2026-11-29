@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ChevronRight, Minus, Plus } from "lucide-react"
+import { ChevronDown, ChevronRight, Minus, Plus } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { SEGMENTS, getAvailableSegments, getSegmentLabel } from "../../lib/roundSegment.js"
 import AppBackground from "../components/AppBackground"
@@ -8,6 +8,7 @@ import useGolfCourses from "../hooks/useGolfCourses"
 import { Button, Card, Pill, ScreenHeader } from "../ui/index.js"
 import cn from "../ui/cn.js"
 import { apiRequest, getErrorMessage } from "../utils/api.js"
+import { describeClub, getCourseOptionLabel, groupCoursesByClub } from "../utils/courses.js"
 import { formatCents } from "../utils/format.js"
 import { GAME_MODE_OPTIONS, getGameModeLabel } from "../utils/gameModes.js"
 import {
@@ -19,10 +20,10 @@ import {
 
 const UUID_PATTERN = /^[0-9a-f-]{36}$/i
 
-const SEGMENT_OPTIONS = {
-  [SEGMENTS.FULL]: { title: "18 Loch", subtitle: "Ganze Runde" },
-  [SEGMENTS.FRONT]: { title: "Front Nine", subtitle: "Loch 1–9" },
-  [SEGMENTS.BACK]: { title: "Back Nine", subtitle: "Loch 10–18" },
+const SEGMENT_LABELS = {
+  [SEGMENTS.FULL]: "Alle 18 Löcher",
+  [SEGMENTS.FRONT]: "Front Nine · Loch 1–9",
+  [SEGMENTS.BACK]: "Back Nine · Loch 10–18",
 }
 
 function SectionTitle({ children, action }) {
@@ -33,6 +34,33 @@ function SectionTitle({ children, action }) {
       </h2>
       {action}
     </div>
+  )
+}
+
+/** Auswahlfeld im App-Stil (nativ, damit es auf dem iPhone das gewohnte Menü öffnet). */
+function SelectField({ label, value, onChange, options }) {
+  return (
+    <label className="block">
+      <span className="text-[13px] font-semibold text-ink-mute">{label}</span>
+      <span className="relative mt-1.5 block">
+        <select
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="h-12 w-full appearance-none rounded-2xl border border-line/15 bg-card pl-4 pr-11 text-[15px] font-semibold text-ink outline-none focus:border-fairway focus:ring-4 focus:ring-emerald-100"
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          size={18}
+          aria-hidden="true"
+          className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-mute"
+        />
+      </span>
+    </label>
   )
 }
 
@@ -177,6 +205,7 @@ export default function RoundSetupScreen() {
   const [flights, setFlights] = useState([])
   const [flightsLoading, setFlightsLoading] = useState(true)
   const [flightsError, setFlightsError] = useState("")
+  const [clubKey, setClubKey] = useState("")
   const [courseId, setCourseId] = useState("")
   const [gameMode, setGameMode] = useState("classic")
   const [segment, setSegment] = useState(SEGMENTS.FULL)
@@ -196,10 +225,11 @@ export default function RoundSetupScreen() {
     () => (isWolffn ? playableCourses.filter((course) => Number(course.holeCount) === 18) : playableCourses),
     [isWolffn, playableCourses]
   )
-  const selectedCourseId = availableCourses.some((course) => course.id === courseId)
-    ? courseId
-    : availableCourses[0]?.id ?? ""
-  const selectedCourse = availableCourses.find((course) => course.id === selectedCourseId) ?? null
+  const clubs = useMemo(() => groupCoursesByClub(availableCourses), [availableCourses])
+  const selectedClub = clubs.find((club) => club.key === clubKey) ?? clubs[0] ?? null
+  const selectedCourse =
+    selectedClub?.courses.find((course) => course.id === courseId) ?? selectedClub?.courses[0] ?? null
+  const selectedCourseId = selectedCourse?.id ?? ""
   const availableSegments = selectedCourse
     ? getAvailableSegments({ gameMode, courseHoleCount: Number(selectedCourse.holeCount) })
     : []
@@ -323,29 +353,63 @@ export default function RoundSetupScreen() {
                 </div>
               )}
               {!coursesLoading &&
-                availableCourses.map((course) => (
-                  <OptionRow
-                    key={course.id}
-                    selected={course.id === selectedCourseId}
-                    onClick={() => setCourseId(course.id)}
-                    title={course.clubName || course.name}
-                    subtitle={[
-                      course.clubName && course.name !== course.clubName ? course.name : null,
-                      course.location,
-                      `${course.holeCount} Löcher`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    trailing={
-                      <span className="text-right">
-                        <span className="block text-lg font-bold tabular-nums text-ink">{course.par}</span>
-                        <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-mute">
-                          Par
-                        </span>
-                      </span>
-                    }
-                  />
-                ))}
+                clubs.map((club) => {
+                  const isSelected = club.key === selectedClub?.key
+                  const showCourseSelect = isSelected && club.courses.length > 1
+                  const showSegmentSelect = isSelected && availableSegments.length > 1
+
+                  return (
+                    <div key={club.key} className="border-b border-line/10 last:border-b-0">
+                      <OptionRow
+                        selected={isSelected}
+                        onClick={() => {
+                          setClubKey(club.key)
+                          setCourseId("")
+                        }}
+                        title={club.name}
+                        subtitle={describeClub(club)}
+                        trailing={
+                          club.courses.length === 1 ? (
+                            <span className="text-right">
+                              <span className="block text-lg font-bold tabular-nums text-ink">
+                                {club.courses[0].par}
+                              </span>
+                              <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-mute">
+                                Par
+                              </span>
+                            </span>
+                          ) : null
+                        }
+                      />
+                      {(showCourseSelect || showSegmentSelect) && (
+                        <div className="space-y-3 bg-fill/60 px-4 pb-4 pt-3">
+                          {showCourseSelect && (
+                            <SelectField
+                              label="Platz"
+                              value={selectedCourseId}
+                              onChange={setCourseId}
+                              options={club.courses.map((course) => ({
+                                value: course.id,
+                                label: getCourseOptionLabel(course),
+                              }))}
+                            />
+                          )}
+                          {showSegmentSelect && (
+                            <SelectField
+                              label="Runde"
+                              value={effectiveSegment}
+                              onChange={setSegment}
+                              options={availableSegments.map((option) => ({
+                                value: option,
+                                label: SEGMENT_LABELS[option],
+                              }))}
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
             </Card>
 
             <SectionTitle>Spielmodus</SectionTitle>
@@ -361,27 +425,10 @@ export default function RoundSetupScreen() {
               ))}
             </Card>
 
-            {isWolffn ? (
+            {isWolffn && (
               <p className="mt-3 text-sm font-medium leading-relaxed text-ink-mute">
                 Wolffn wird immer über alle 18 Löcher gespielt. Plätze mit 9 Löchern sind deshalb ausgeblendet.
               </p>
-            ) : (
-              availableSegments.length > 1 && (
-                <>
-                  <SectionTitle>Runde</SectionTitle>
-                  <Card className="overflow-hidden" role="radiogroup" aria-label="Runde">
-                    {availableSegments.map((option) => (
-                      <OptionRow
-                        key={option}
-                        selected={effectiveSegment === option}
-                        onClick={() => setSegment(option)}
-                        title={SEGMENT_OPTIONS[option].title}
-                        subtitle={SEGMENT_OPTIONS[option].subtitle}
-                      />
-                    ))}
-                  </Card>
-                </>
-              )
             )}
 
             <SectionTitle>Einsatz</SectionTitle>
