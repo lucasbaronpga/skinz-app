@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react"
 import { useNavigate } from "react-router-dom"
+import { getSegmentLabel, toDisplayHole } from "../../lib/roundSegment.js"
 import { Button, Card, Pill } from "../ui/index.js"
 import { formatCents, formatSkinz } from "../utils/format.js"
 import { getCourseTitle, getHolesPlayed, getLeaderName, getModeTitle, getStandings } from "../utils/liveMatch.js"
@@ -11,6 +12,7 @@ export default function HomeLiveMatchCard({ match, className }) {
   const holesPlayed = getHolesPlayed(match)
   const isPaused = match.status === "paused"
   const currentHole = Math.min(holesPlayed + 1, match.course.holeCount)
+  const segmentLabel = getSegmentLabel(match.course.segment)
 
   return (
     <Card variant="hero" className={className}>
@@ -25,9 +27,11 @@ export default function HomeLiveMatchCard({ match, className }) {
               {getModeTitle(match)} · {match.matchCode}
             </div>
             <div className="mt-3 text-[2.4rem] font-bold leading-none tracking-[-0.045em]">
-              Loch {currentHole}
+              Loch {toDisplayHole(currentHole, match.course.firstHole)}
             </div>
-            <div className="mt-2 truncate text-sm font-medium text-white/60">{getCourseTitle(match)}</div>
+            <div className="mt-2 truncate text-sm font-medium text-white/60">
+              {[getCourseTitle(match), segmentLabel].filter(Boolean).join(" · ")}
+            </div>
           </div>
           <Pill tone="dark" className={isPaused ? "bg-amber-300 text-black" : "bg-white/15 text-white"}>
             {isPaused ? "Pausiert" : "Live"}

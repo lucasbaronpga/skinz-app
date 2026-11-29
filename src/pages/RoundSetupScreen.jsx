@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ChevronRight, Minus, Plus } from "lucide-react"
 import { useNavigate } from "react-router-dom"
+import { SEGMENTS, getAvailableSegments, getSegmentLabel } from "../../lib/roundSegment.js"
 import AppBackground from "../components/AppBackground"
 import useCurrentLiveMatch from "../hooks/useCurrentLiveMatch"
 import useGolfCourses from "../hooks/useGolfCourses"
@@ -17,6 +18,12 @@ import {
 } from "../utils/stake.js"
 
 const UUID_PATTERN = /^[0-9a-f-]{36}$/i
+
+const SEGMENT_OPTIONS = {
+  [SEGMENTS.FULL]: { title: "18 Loch", subtitle: "Ganze Runde" },
+  [SEGMENTS.FRONT]: { title: "Front Nine", subtitle: "Loch 1–9" },
+  [SEGMENTS.BACK]: { title: "Back Nine", subtitle: "Loch 10–18" },
+}
 
 function SectionTitle({ children, action }) {
   return (
@@ -139,7 +146,13 @@ function FlightRow({ flight, onOpen }) {
     >
       <span className="min-w-0">
         <span className="block text-[13px] font-semibold uppercase tracking-[0.04em] text-ink-mute">
-          {getGameModeLabel(flight.config.gameMode)} · {formatCents(flight.config.stakeCents)} pro Skin
+          {[
+            getGameModeLabel(flight.config.gameMode),
+            getSegmentLabel(flight.course.segment),
+            `${formatCents(flight.config.stakeCents)} pro Skin`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
         <span className="mt-1 block truncate text-[1.1rem] font-bold tracking-[-0.025em] text-ink">
           {flight.course.clubName || flight.course.name}
@@ -166,6 +179,7 @@ export default function RoundSetupScreen() {
   const [flightsError, setFlightsError] = useState("")
   const [courseId, setCourseId] = useState("")
   const [gameMode, setGameMode] = useState("classic")
+  const [segment, setSegment] = useState(SEGMENTS.FULL)
   const [stakeCents, setStakeCents] = useState(DEFAULT_STAKE_CENTS)
   const [oozleEnabled, setOozleEnabled] = useState(false)
   const [oozleCents, setOozleCents] = useState(DEFAULT_OOZLE_CENTS)
@@ -176,12 +190,22 @@ export default function RoundSetupScreen() {
     () => (Array.isArray(courses) ? courses.filter((course) => UUID_PATTERN.test(String(course?.id))) : []),
     [courses]
   )
-  const selectedCourseId = playableCourses.some((course) => course.id === courseId)
+  const isWolffn = gameMode === "wolffn"
+  // Wolffn wird nur über 18 Löcher gespielt, Plätze mit 9 Löchern sind dort nicht wählbar.
+  const availableCourses = useMemo(
+    () => (isWolffn ? playableCourses.filter((course) => Number(course.holeCount) === 18) : playableCourses),
+    [isWolffn, playableCourses]
+  )
+  const selectedCourseId = availableCourses.some((course) => course.id === courseId)
     ? courseId
-    : playableCourses[0]?.id ?? ""
+    : availableCourses[0]?.id ?? ""
+  const selectedCourse = availableCourses.find((course) => course.id === selectedCourseId) ?? null
+  const availableSegments = selectedCourse
+    ? getAvailableSegments({ gameMode, courseHoleCount: Number(selectedCourse.holeCount) })
+    : []
+  const effectiveSegment = availableSegments.includes(segment) ? segment : SEGMENTS.FULL
   const ownOpenFlight = flights.find((flight) => flight.isScorer && !flight.isExpired)
   const otherFlights = flights.filter((flight) => flight !== ownOpenFlight)
-  const isWolffn = gameMode === "wolffn"
 
   const loadFlights = useCallback(() => {
     return apiRequest("/api/flights/list")
@@ -215,6 +239,7 @@ export default function RoundSetupScreen() {
         body: {
           golfCourseId: selectedCourseId,
           gameMode,
+          segment: effectiveSegment,
           stakeCents,
           oozle: { enabled: !isWolffn && oozleEnabled, valueCents: oozleCents },
         },
@@ -292,11 +317,13 @@ export default function RoundSetupScreen() {
               {!coursesLoading && coursesError && (
                 <div className="px-4 py-5 text-sm font-semibold text-red-600">{coursesError}</div>
               )}
-              {!coursesLoading && !coursesError && playableCourses.length === 0 && (
-                <div className="px-4 py-5 text-sm font-medium text-ink-mute">Keine spielbaren Plätze.</div>
+              {!coursesLoading && !coursesError && availableCourses.length === 0 && (
+                <div className="px-4 py-5 text-sm font-medium text-ink-mute">
+                  {isWolffn ? "Für Wolffn braucht es einen Platz mit 18 Löchern." : "Keine spielbaren Plätze."}
+                </div>
               )}
               {!coursesLoading &&
-                playableCourses.map((course) => (
+                availableCourses.map((course) => (
                   <OptionRow
                     key={course.id}
                     selected={course.id === selectedCourseId}
@@ -333,6 +360,29 @@ export default function RoundSetupScreen() {
                 />
               ))}
             </Card>
+
+            {isWolffn ? (
+              <p className="mt-3 text-sm font-medium leading-relaxed text-ink-mute">
+                Wolffn wird immer über alle 18 Löcher gespielt. Plätze mit 9 Löchern sind deshalb ausgeblendet.
+              </p>
+            ) : (
+              availableSegments.length > 1 && (
+                <>
+                  <SectionTitle>Runde</SectionTitle>
+                  <Card className="overflow-hidden" role="radiogroup" aria-label="Runde">
+                    {availableSegments.map((option) => (
+                      <OptionRow
+                        key={option}
+                        selected={effectiveSegment === option}
+                        onClick={() => setSegment(option)}
+                        title={SEGMENT_OPTIONS[option].title}
+                        subtitle={SEGMENT_OPTIONS[option].subtitle}
+                      />
+                    ))}
+                  </Card>
+                </>
+              )
+            )}
 
             <SectionTitle>Einsatz</SectionTitle>
             <Card className="overflow-hidden">

@@ -1,4 +1,5 @@
 import { getResultLabel } from "../../lib/engine/index.js"
+import { toDisplayHole } from "../../lib/roundSegment.js"
 import cn from "../ui/cn.js"
 import { getScoreTone } from "../ui/scoreStyles.js"
 
@@ -8,8 +9,16 @@ const CELL = "min-w-[2.25rem] px-0.5 py-2 text-center"
  * Scorecard als Tabelle mit Scorekarten-Notation (Kreis, Quadrat).
  * rows: [{ key, label, scores: [Score je Loch oder null] }]
  * Mit onSelectHole werden die Lochnummern bis selectableUntil antippbar.
+ * firstHole ist die echte Nummer des ersten gespielten Lochs (Back Nine: 10).
  */
-export default function Scorecard({ pars, rows, activeHole = null, onSelectHole = null, selectableUntil = 0 }) {
+export default function Scorecard({
+  pars,
+  rows,
+  activeHole = null,
+  onSelectHole = null,
+  selectableUntil = 0,
+  firstHole = 1,
+}) {
   const holes = pars.map((_, index) => index + 1)
   const coursePar = pars.reduce((total, par) => total + par, 0)
 
@@ -30,10 +39,12 @@ export default function Scorecard({ pars, rows, activeHole = null, onSelectHole 
                       holeNumber === activeHole ? "bg-ink text-page" : "text-ink-soft"
                     )}
                   >
-                    {holeNumber}
+                    {toDisplayHole(holeNumber, firstHole)}
                   </button>
                 ) : (
-                  <span className={cn(holeNumber === activeHole && "font-bold text-ink")}>{holeNumber}</span>
+                  <span className={cn(holeNumber === activeHole && "font-bold text-ink")}>
+                    {toDisplayHole(holeNumber, firstHole)}
+                  </span>
                 )}
               </th>
             ))}

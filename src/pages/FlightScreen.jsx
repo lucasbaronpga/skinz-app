@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Check, Link2, QrCode, Search, UserPlus, X } from "lucide-react"
 import { useNavigate, useParams } from "react-router-dom"
+import { getSegmentLabel } from "../../lib/roundSegment.js"
 import AppBackground from "../components/AppBackground"
 import InviteQrCode from "../components/InviteQrCode"
 import { Button, Card, ConfirmDialog, EmptyState, Pill, ScreenHeader, StatTile } from "../ui/index.js"
@@ -262,7 +263,11 @@ export default function FlightScreen() {
       <ScreenHeader
         eyebrow={`Flight · ${getGameModeLabel(flight.config.gameMode)}`}
         title={flight.course.clubName || flight.course.name || "Golfplatz"}
-        subtitle={[flight.course.clubName ? flight.course.name : null, flight.course.location]
+        subtitle={[
+          flight.course.clubName ? flight.course.name : null,
+          flight.course.location,
+          getSegmentLabel(flight.course.segment),
+        ]
           .filter(Boolean)
           .join(" · ")}
       />

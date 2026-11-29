@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react"
-import { CheckCircle2, LoaderCircle } from "lucide-react"
+import { useState } from "react"
+import { Check, CheckCircle2, Circle, LoaderCircle } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import AuthCard from "../components/AuthCard"
 import AuthField from "../components/AuthField"
@@ -11,9 +11,12 @@ import {
 } from "../components/authStyles"
 import { useAuth } from "../context/AuthContext"
 import { Button, Card, Segmented } from "../ui/index.js"
-import { SHORT_NAME_PATTERN, suggestShortName } from "../utils/shortName"
-
-const MINIMUM_PASSWORD_LENGTH = 12
+import {
+  MINIMUM_PASSWORD_LENGTH,
+  getMissingRequirements,
+  getRegistrationRequirements,
+} from "../utils/registration"
+import { suggestShortName } from "../utils/shortName"
 
 const MODE_OPTIONS = [
   { value: "login", label: "Anmelden" },
@@ -50,20 +53,8 @@ export default function LoginScreen() {
   const location = useLocation()
   const redirectPath = getRedirectPath(location)
   const isRegistration = mode === "register"
-
-  const canSubmit = useMemo(() => {
-    const hasCredentials = email.trim().length > 0 && password.length > 0
-
-    if (!isRegistration) return hasCredentials
-
-    return (
-      hasCredentials &&
-      displayName.trim().length >= 2 &&
-      SHORT_NAME_PATTERN.test(shortName) &&
-      password.length >= MINIMUM_PASSWORD_LENGTH &&
-      password === passwordConfirmation
-    )
-  }, [displayName, email, isRegistration, password, passwordConfirmation, shortName])
+  const formValues = { displayName, shortName, email, password, passwordConfirmation }
+  const requirements = getRegistrationRequirements(formValues)
 
   function changeMode(nextMode) {
     setMode(nextMode)
@@ -107,31 +98,16 @@ export default function LoginScreen() {
     setNeedsVerification(false)
     setResendMessage("")
 
-    if (!email.trim() || !password) {
+    if (isRegistration) {
+      const missing = getMissingRequirements(formValues)
+
+      if (missing.length > 0) {
+        setErrorMessage(`Bitte noch ergänzen: ${missing.map((entry) => entry.label).join(", ")}.`)
+        return
+      }
+    } else if (!email.trim() || !password) {
       setErrorMessage("Bitte E-Mail-Adresse und Passwort eingeben.")
       return
-    }
-
-    if (isRegistration) {
-      if (displayName.trim().length < 2) {
-        setErrorMessage("Der Name muss mindestens 2 Zeichen enthalten.")
-        return
-      }
-
-      if (!SHORT_NAME_PATTERN.test(shortName)) {
-        setErrorMessage("Das Kürzel muss aus 2 bis 4 Buchstaben oder Ziffern bestehen.")
-        return
-      }
-
-      if (password.length < MINIMUM_PASSWORD_LENGTH) {
-        setErrorMessage(`Das Passwort muss mindestens ${MINIMUM_PASSWORD_LENGTH} Zeichen enthalten.`)
-        return
-      }
-
-      if (password !== passwordConfirmation) {
-        setErrorMessage("Die eingegebenen Passwörter stimmen nicht überein.")
-        return
-      }
     }
 
     setIsSubmitting(true)
@@ -257,10 +233,20 @@ export default function LoginScreen() {
           label="Passwort"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          placeholder={isRegistration ? "Mindestens 12 Zeichen" : "Passwort"}
+          placeholder={isRegistration ? `Mindestens ${MINIMUM_PASSWORD_LENGTH} Zeichen` : "Passwort"}
           autoComplete={isRegistration ? "new-password" : "current-password"}
           disabled={isSubmitting}
         />
+
+        {isRegistration && (
+          <p
+            className={`-mt-2 text-sm font-semibold ${
+              password.length >= MINIMUM_PASSWORD_LENGTH ? "text-fairway" : "text-ink-mute"
+            }`}
+          >
+            Mindestens {MINIMUM_PASSWORD_LENGTH} Zeichen ({password.length}/{MINIMUM_PASSWORD_LENGTH})
+          </p>
+        )}
 
         {isRegistration ? (
           <>
@@ -285,6 +271,24 @@ export default function LoginScreen() {
               inputMode="decimal"
               disabled={isSubmitting}
             />
+
+            <ul aria-label="Das braucht dein Konto noch" className="space-y-1.5 rounded-2xl bg-fill px-4 py-3">
+              {requirements.map((requirement) => (
+                <li
+                  key={requirement.key}
+                  className={`flex items-center gap-2 text-sm font-semibold ${
+                    requirement.met ? "text-fairway" : "text-ink-mute"
+                  }`}
+                >
+                  {requirement.met ? (
+                    <Check size={16} aria-hidden="true" />
+                  ) : (
+                    <Circle size={16} aria-hidden="true" />
+                  )}
+                  {requirement.label}
+                </li>
+              ))}
+            </ul>
           </>
         ) : (
           <div className="flex items-center justify-between gap-3">
@@ -323,7 +327,7 @@ export default function LoginScreen() {
           </div>
         )}
 
-        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!canSubmit || isSubmitting}>
+        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? (
             <>
               <LoaderCircle className="animate-spin" size={20} aria-hidden="true" />

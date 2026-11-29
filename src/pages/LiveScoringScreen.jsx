@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { ChevronLeft } from "lucide-react"
 import { useNavigate, useParams } from "react-router-dom"
 import { getResultLabel, getTeeOrder } from "../../lib/engine/index.js"
+import { getSegmentLabel, toDisplayHole } from "../../lib/roundSegment.js"
 import AppBackground from "../components/AppBackground"
 import Scorecard from "../components/Scorecard"
 import { useGame } from "../context/GameContext"
@@ -87,13 +88,15 @@ function getNames(match, ids) {
 function describeHole(match, hole) {
   if (!hole) return ""
 
+  const holeLabel = toDisplayHole(hole.holeNumber, match.course.firstHole)
+
   if (hole.tie) {
     return hole.carryoverAfter > 0
-      ? `Loch ${hole.holeNumber} geteilt · ${formatSkinz(hole.carryoverAfter)} im Carryover`
-      : `Loch ${hole.holeNumber} geteilt`
+      ? `Loch ${holeLabel} geteilt · ${formatSkinz(hole.carryoverAfter)} im Carryover`
+      : `Loch ${holeLabel} geteilt`
   }
 
-  return `${getNames(match, hole.winnerPlayerIds)} gewinnt ${formatSkinz(hole.potSkinz)} auf Loch ${hole.holeNumber}`
+  return `${getNames(match, hole.winnerPlayerIds)} gewinnt ${formatSkinz(hole.potSkinz)} auf Loch ${holeLabel}`
 }
 
 function getScorecardRows(match) {
@@ -472,6 +475,9 @@ export default function LiveScoringScreen() {
   const nextHole = Math.min(holesPlayed + 1, holeCount)
   const activeHole = Math.min(selectedHole ?? (isCompleted ? holeCount : nextHole), holeCount)
   const isCorrection = activeHole <= holesPlayed
+  const firstHole = match.course.firstHole ?? 1
+  const displayHole = toDisplayHole(activeHole, firstHole)
+  const segmentLabel = getSegmentLabel(match.course.segment)
   const par = match.course.pars[activeHole - 1]
   const result = match.result
   const holeResult = result?.holes?.[activeHole - 1] ?? null
@@ -596,8 +602,8 @@ export default function LiveScoringScreen() {
 
       <ScreenHeader
         className="mt-5"
-        eyebrow={`${getModeTitle(match)} · ${getCourseTitle(match)}`}
-        title={isCompleted ? "Match beendet" : `Loch ${activeHole}`}
+        eyebrow={[getModeTitle(match), getCourseTitle(match), segmentLabel].filter(Boolean).join(" · ")}
+        title={isCompleted ? "Match beendet" : `Loch ${displayHole}`}
         subtitle={
           isCompleted
             ? `${holeCount} Löcher · ${formatCents(match.config.stakeCents)} pro Skin`
@@ -650,7 +656,7 @@ export default function LiveScoringScreen() {
                   onClick={() => selectHole(holeNumber)}
                   className="min-w-[2.75rem] px-3"
                 >
-                  {holeNumber}
+                  {toDisplayHole(holeNumber, firstHole)}
                 </Chip>
               ))}
             </div>
@@ -658,7 +664,7 @@ export default function LiveScoringScreen() {
 
           {isCorrection && (
             <Card className="mt-4 p-4 text-sm font-medium leading-relaxed text-ink-mute">
-              <span className="font-bold text-ink">Korrektur Loch {activeHole}.</span> Beim Speichern wird das ganze
+              <span className="font-bold text-ink">Korrektur Loch {displayHole}.</span> Beim Speichern wird das ganze
               Match neu berechnet. Aktuell: {describeHole(match, holeResult)}.
             </Card>
           )}
@@ -742,6 +748,7 @@ export default function LiveScoringScreen() {
             pars={match.course.pars}
             rows={getScorecardRows(match)}
             activeHole={activeHole}
+            firstHole={firstHole}
             onSelectHole={showEntry ? selectHole : null}
             selectableUntil={holesPlayed + 1}
           />
@@ -819,10 +826,10 @@ export default function LiveScoringScreen() {
                   : !oozleOk
                     ? "Oozle vervollständigen"
                     : isCorrection
-                      ? `Korrektur Loch ${activeHole} speichern`
+                      ? `Korrektur Loch ${displayHole} speichern`
                       : completesMatch
                         ? "Letztes Loch speichern"
-                        : `Loch ${activeHole} speichern`}
+                        : `Loch ${displayHole} speichern`}
             </Button>
           </div>
         </div>

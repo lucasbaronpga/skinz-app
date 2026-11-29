@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { ChevronLeft, ExternalLink } from "lucide-react"
 import { useNavigate, useParams } from "react-router-dom"
+import { getSegmentLabel, toDisplayHole } from "../../lib/roundSegment.js"
 import AppBackground from "../components/AppBackground"
 import Scorecard from "../components/Scorecard"
 import { useAuth } from "../context/AuthContext"
@@ -156,6 +157,8 @@ export default function MatchDetailsScreen() {
   const holes = [...(match.holes ?? [])].sort((first, second) => first.holeNumber - second.holeNumber)
   const isCompleted = match.status === "completed"
   const stakeCents = eurosToCents(match.stake)
+  const firstHole = Number(match.course?.firstHole) || 1
+  const segmentLabel = getSegmentLabel(match.course?.segment)
 
   return (
     <Page>
@@ -180,7 +183,7 @@ export default function MatchDetailsScreen() {
         title={getMatchTitle(match)}
         subtitle={[
           match.course?.clubName ? match.course?.name : null,
-          `${match.holeCount} Löcher`,
+          segmentLabel ? `${segmentLabel} · Loch ${firstHole}–${firstHole + match.holeCount - 1}` : `${match.holeCount} Löcher`,
           `${formatCents(stakeCents)} pro Skin`,
           match.oozleConfig?.enabled ? `Oozle ${formatCents(eurosToCents(match.oozleConfig.value))}` : null,
         ]
@@ -221,7 +224,7 @@ export default function MatchDetailsScreen() {
 
       {pars.length > 0 && (
         <Section title="Scorecard">
-          <Scorecard pars={pars} rows={getScorecardRows(match)} />
+          <Scorecard pars={pars} rows={getScorecardRows(match)} firstHole={firstHole} />
         </Section>
       )}
 
@@ -229,14 +232,14 @@ export default function MatchDetailsScreen() {
         <Section title="Loch für Loch">
           <Card className="overflow-hidden">
             {holes.map((hole, index) => {
-              const outcome = describeHoleOutcome(holes, index, match.holeCount)
+              const outcome = describeHoleOutcome(holes, index, match.holeCount, firstHole)
               const badges = getHoleBadges(match, hole)
 
               return (
                 <div key={hole.id} className="border-b border-line/10 px-4 py-3.5 last:border-b-0">
                   <div className="flex items-start justify-between gap-3">
                     <div className="shrink-0">
-                      <div className="font-bold text-ink">Loch {hole.holeNumber}</div>
+                      <div className="font-bold text-ink">Loch {toDisplayHole(hole.holeNumber, firstHole)}</div>
                       <div className="text-xs font-medium text-ink-mute">Par {hole.par}</div>
                     </div>
                     <div className="min-w-0 text-right">

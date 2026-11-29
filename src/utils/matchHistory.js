@@ -121,7 +121,7 @@ export function getScorecardRows(match) {
 }
 
 /** Text für den Ausgang eines Lochs, inklusive der Löcher eines gewonnenen Carryovers. */
-export function describeHoleOutcome(holes, index, holeCount) {
+export function describeHoleOutcome(holes, index, holeCount, firstHoleNumber = 1) {
   const hole = holes[index]
   const isLastHole = Number(hole.holeNumber) === Number(holeCount)
 
@@ -142,7 +142,9 @@ export function describeHoleOutcome(holes, index, holeCount) {
     firstHole = Number(holes[previous].holeNumber)
   }
 
-  const range = firstHole < Number(hole.holeNumber) ? ` · Löcher ${firstHole}–${hole.holeNumber}` : ""
+  const offset = (Number(firstHoleNumber) || 1) - 1
+  const range =
+    firstHole < Number(hole.holeNumber) ? ` · Löcher ${firstHole + offset}–${Number(hole.holeNumber) + offset}` : ""
 
   return { title: hole.winnerLabel || "Gewinner", detail: `${formatSkinz(hole.skinzAwarded)}${range}` }
 }
