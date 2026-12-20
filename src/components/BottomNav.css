@@ -1,27 +1,27 @@
 /*
- * Untere Navigation. Die Leiste liegt auf einer eigenen Ebene (translateZ),
- * damit iOS Safari ihre Unschärfe (backdrop-filter) nicht bei jeder Änderung
- * der Seite dahinter neu berechnet. Das Markieren des aktiven Tabs läuft rein
- * über CSS und nicht mehr über eine Framer-Motion-Animation, die beim
- * Seitenwechsel gleichzeitig messen und rechnen musste.
+ * Untere Navigation.
+ *
+ * Die Leiste liegt auf einer eigenen Ebene (translateZ), damit iOS Safari ihre
+ * Unschärfe (backdrop-filter) nicht bei jeder Änderung der Seite dahinter neu
+ * berechnet.
+ *
+ * Die Tabs selbst werden bewusst NICHT animiert: kein transform, keine
+ * Übergänge, keine gleitende Fläche. Jede Animation lief genau in dem Moment,
+ * in dem sich auch die Seite änderte, und wirkte als Wackeln. Die graue Fläche
+ * erscheint beim Antippen sofort und bleibt auf dem aktiven Tab stehen.
  */
 .bottom-nav {
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
+  touch-action: manipulation;
 }
 
 .bottom-nav__item {
-  transition:
-    background-color 0.18s ease,
-    transform 0.12s ease;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .bottom-nav__item:active {
-  transform: scale(0.95);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bottom-nav__item {
-    transition: none;
-  }
+  background-color: rgb(var(--fill));
 }

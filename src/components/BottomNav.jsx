@@ -14,7 +14,7 @@ const NAV_ITEMS = [
 /**
  * Schwebende Glas-Leiste im Stil der PGA-Tour-App: Outline-Icons, kleine
  * Beschriftung, der aktive Tab liegt auf einer grauen Fläche. Die Mitte ist
- * der Einstieg in eine neue Runde.
+ * der Einstieg in eine neue Runde. Der aktive Tab wechselt ohne Animation.
  */
 export default function BottomNav() {
   return (
