@@ -4,25 +4,25 @@ import { describe, it } from "node:test"
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n")
 
-// Sichern die Ursachen des Ruckelns beim Seitenwechsel ab (Entwurf 20.12.2026).
+// Sichern die Ursachen des Ruckelns beim Seitenwechsel ab (Stand 20.12.2026).
 describe("Seitenwechsel", () => {
   const app = read("src/App.jsx")
-  const transition = app.slice(app.indexOf("function PageTransition"), app.indexOf("function SplashScreen"))
+  const routes = app.slice(app.indexOf("function AppRoutes"), app.indexOf("function ProtectedRoute"))
 
   it("wartet nicht auf die alte Seite (kein AnimatePresence)", () => {
     assert.ok(!app.includes("AnimatePresence"))
     assert.ok(!app.includes('mode="wait"'))
   })
 
-  it("verschiebt die Seite nicht, denn transform macht position:fixed darin zum Bezug", () => {
-    assert.ok(transition.includes("opacity"))
-    assert.doesNotMatch(transition, /\by:\s*-?\d/)
-    assert.doesNotMatch(transition, /\bx:\s*-?\d/)
-    assert.doesNotMatch(transition, /scale/)
+  it("blendet Seiten weder ein noch aus, denn das ließ sie kurz leer erscheinen", () => {
+    assert.ok(!app.includes("PageTransition"))
+    assert.ok(!app.includes("useReducedMotion"))
+    assert.doesNotMatch(routes, /motion\./)
+    assert.doesNotMatch(routes, /opacity/)
   })
 
-  it("erzeugt die Seite bei jedem Wechsel neu (Schlüssel = Pfad)", () => {
-    assert.match(transition, /key=\{pathname\}/)
+  it("verschiebt die Seiten nicht, denn transform macht position:fixed darin zum Bezug", () => {
+    assert.doesNotMatch(routes, /\btransform\b|\by:\s*-?\d|\bx:\s*-?\d|scale/)
   })
 
   it("zeichnet den Hintergrund einmal für die ganze App", () => {
@@ -30,14 +30,20 @@ describe("Seitenwechsel", () => {
     assert.match(read("src/components/AppBackground.jsx"), /return isShared \? null/)
   })
 
-  it("springt beim Seitenwechsel nach oben, ohne sichtbares Scrollen", () => {
+  it("springt vor dem ersten Zeichnen nach oben, ohne sichtbares Scrollen", () => {
     assert.match(app, /function ScrollToTop/)
+    assert.match(app, /useLayoutEffect\(\(\) => \{/)
     assert.match(app, /scrollBehavior = "auto"/)
     assert.match(app, /window\.scrollTo\(0, 0\)/)
   })
 
   it("rendert beim Laden den Splash, ohne die Hooks der Shell zu überspringen", () => {
     assert.match(app, /isLoading \? \(\s*<SplashScreen \/>/)
+  })
+
+  it("schützt private Seiten weiter durch die Anmeldung", () => {
+    assert.match(routes, /<ProtectedRoute isAuthenticated=\{isAuthenticated\}>\{element\}<\/ProtectedRoute>/)
+    assert.match(routes, /<AdminRoute>\{element\}<\/AdminRoute>/)
   })
 })
 

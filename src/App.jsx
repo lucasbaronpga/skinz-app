@@ -1,5 +1,5 @@
-import { Suspense, lazy, useEffect } from "react"
-import { motion, useReducedMotion } from "framer-motion"
+import { Suspense, lazy, useEffect, useLayoutEffect } from "react"
+import { motion } from "framer-motion"
 import {
   BrowserRouter,
   Navigate,
@@ -91,11 +91,15 @@ function usePendingInviteRedirect(isAuthenticated) {
   }, [isAuthenticated, location.pathname, navigate])
 }
 
-/** Springt beim Seitenwechsel nach oben, statt die Scroll-Position der alten Seite zu behalten. */
+/**
+ * Springt beim Seitenwechsel nach oben, statt die Scroll-Position der alten Seite
+ * zu behalten. Das passiert vor dem ersten Zeichnen der neuen Seite
+ * (useLayoutEffect), sonst wäre sie kurz an der alten Stelle zu sehen.
+ */
 function ScrollToTop() {
   const { pathname } = useLocation()
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement
     const previous = root.style.scrollBehavior
 
@@ -135,28 +139,22 @@ function AppShell() {
   )
 }
 
+/**
+ * Seitenwechsel ohne Animation: Die neue Seite steht sofort da, so wie bei den
+ * Tabs einer nativen App. Jede Ein- oder Ausblendung ließ die Seite kurz leer
+ * erscheinen, und ein Element mit transform macht position:fixed darin
+ * (Speichern-Leiste, Dialoge) zum Bezug des Elements statt des Bildschirms.
+ */
 function AppRoutes({ isAuthenticated }) {
   return (
     <Routes>
       <Route
         path="/login"
-        element={
-          isAuthenticated ? (
-            <Navigate to="/" replace />
-          ) : (
-            <PageTransition>
-              <LoginScreen />
-            </PageTransition>
-          )
-        }
+        element={isAuthenticated ? <Navigate to="/" replace /> : <LoginScreen />}
       />
 
       {PUBLIC_ROUTES.map(({ path, element }) => (
-        <Route
-          key={path}
-          path={path}
-          element={<PageTransition>{element}</PageTransition>}
-        />
+        <Route key={path} path={path} element={element} />
       ))}
 
       {DesignGallery && (
@@ -174,11 +172,7 @@ function AppRoutes({ isAuthenticated }) {
         <Route
           key={path}
           path={path}
-          element={
-            <ProtectedRoute isAuthenticated={isAuthenticated}>
-              <PageTransition>{element}</PageTransition>
-            </ProtectedRoute>
-          }
+          element={<ProtectedRoute isAuthenticated={isAuthenticated}>{element}</ProtectedRoute>}
         />
       ))}
 
@@ -202,28 +196,6 @@ function ProtectedRoute({ children, isAuthenticated }) {
   }
 
   return children
-}
-
-/**
- * Seitenwechsel: nur eine kurze Einblendung, ohne Warten auf die alte Seite und
- * ohne Verschiebung. Eine Verschiebung (transform) würde jedes position:fixed
- * darin (Speichern-Leiste, Dialoge) während der Animation falsch positionieren.
- * Der Schlüssel erzeugt die Seite bei jedem Wechsel neu.
- */
-function PageTransition({ children }) {
-  const { pathname } = useLocation()
-  const reduceMotion = useReducedMotion()
-
-  return (
-    <motion.div
-      key={pathname}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: reduceMotion ? 0 : 0.16, ease: "easeOut" }}
-    >
-      {children}
-    </motion.div>
-  )
 }
 
 function SplashScreen() {
