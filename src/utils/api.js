@@ -1,3 +1,5 @@
+import { clearCache } from "./apiCache.js"
+
 const DEFAULT_ERROR_MESSAGE = "Die Anfrage konnte nicht verarbeitet werden."
 
 export class ApiError extends Error {
@@ -38,6 +40,9 @@ export async function apiRequest(path, { method = "GET", body, signal } = {}) {
 
     throw new ApiError(message, response.status, data)
   }
+
+  // Jede erfolgreiche Änderung macht zwischengespeicherte Daten ungültig.
+  if (String(method).toUpperCase() !== "GET") clearCache()
 
   return data
 }

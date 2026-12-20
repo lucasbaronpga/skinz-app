@@ -40,10 +40,15 @@ function NewRoundCard() {
   )
 }
 
+/** Platzhalter in Größe der Karte, damit Home beim Laden nicht springt. */
+function HeroCardSkeleton() {
+  return <div aria-hidden="true" className="h-[15.5rem] animate-pulse rounded-[22px] bg-fill" />
+}
+
 export default function HomeScreen() {
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { match: liveMatch } = useCurrentLiveMatch()
+  const { match: liveMatch, loading: liveLoading } = useCurrentLiveMatch()
   const { matches } = useMatchHistory()
   const { data: me } = useApi("/api/stats/me")
   const { data: board } = useApi("/api/stats/leaderboard?sort=earnings")
@@ -70,7 +75,9 @@ export default function HomeScreen() {
 
         <HomeInvitations className="mt-7" />
 
-        <div className="mt-7">{liveMatch ? <HomeLiveMatchCard match={liveMatch} /> : <NewRoundCard />}</div>
+        <div className="mt-7">
+          {liveLoading ? <HeroCardSkeleton /> : liveMatch ? <HomeLiveMatchCard match={liveMatch} /> : <NewRoundCard />}
+        </div>
 
         {stats && stats.rounds > 0 && (
           <Section
@@ -161,7 +168,7 @@ export default function HomeScreen() {
           )}
         </Section>
 
-        {!liveMatch && !lastMatch && (
+        {!liveLoading && !liveMatch && !lastMatch && (
           <Button variant="primary" size="lg" className="mt-9 w-full" onClick={() => navigate("/round")}>
             Erste Runde starten
           </Button>

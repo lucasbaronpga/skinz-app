@@ -1,31 +1,15 @@
-import { useCallback, useEffect, useState } from "react"
-import { apiRequest, getErrorMessage } from "../utils/api.js"
+import useApi from "./useApi"
 
-/** Lädt alle Matches des Nutzers von /api/matches. */
+const NO_MATCHES = Object.freeze([])
+
+/** Lädt alle Matches des Nutzers von /api/matches (mit Zwischenspeicher, siehe useApi). */
 export default function useMatchHistory() {
-  const [state, setState] = useState({ loading: true, matches: [], error: "" })
+  const { data, error, loading, reload } = useApi("/api/matches")
 
-  const load = useCallback((signal) => {
-    return apiRequest("/api/matches", { signal })
-      .then((data) => setState({ loading: false, matches: Array.isArray(data.matches) ? data.matches : [], error: "" }))
-      .catch((error) => {
-        if (error?.name === "AbortError") return
-
-        setState((current) => ({
-          ...current,
-          loading: false,
-          error: getErrorMessage(error, "Die Runden konnten nicht geladen werden."),
-        }))
-      })
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    load(controller.signal)
-
-    return () => controller.abort()
-  }, [load])
-
-  return { ...state, reload: () => load() }
+  return {
+    loading,
+    matches: Array.isArray(data?.matches) ? data.matches : NO_MATCHES,
+    error,
+    reload,
+  }
 }

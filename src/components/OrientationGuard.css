@@ -1,0 +1,46 @@
+/*
+ * Skinz ist für das Hochformat gemacht. Safari erlaubt Web-Apps nicht, die
+ * Drehung zu sperren. Im Querformat auf einem Handy deckt deshalb ein Hinweis
+ * die App ab. Die Bedingungen sind bewusst eng gefasst:
+ *   - pointer: coarse      nur Touchgeräte, keine kleinen Desktop-Fenster
+ *   - max-height: 500px    Handys, keine Tablets
+ *   - min-aspect-ratio     klar breiter als hoch; eine eingeblendete Tastatur
+ *                          macht das Fenster nie so flach
+ */
+.orientation-guard {
+  display: none;
+}
+
+@media (orientation: landscape) and (min-aspect-ratio: 3/2) and (max-height: 500px) and (pointer: coarse) {
+  .orientation-guard {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background: rgb(var(--page));
+    color: rgb(var(--ink));
+  }
+
+  .orientation-guard__content {
+    max-width: 24rem;
+    text-align: center;
+  }
+
+  .orientation-guard__title {
+    margin: 0.75rem 0 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+  }
+
+  .orientation-guard__text {
+    margin: 0.5rem 0 0;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: rgb(var(--ink-mute));
+  }
+}

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect } from "react"
-import { AnimatePresence, motion } from "framer-motion"
+import { motion, useReducedMotion } from "framer-motion"
 import {
   BrowserRouter,
   Navigate,
@@ -10,8 +10,9 @@ import {
 } from "react-router-dom"
 import AdminUsersScreen from "./admin/AdminUsersScreen"
 import AdminRoute from "./components/AdminRoute"
-import AppBackground from "./components/AppBackground"
+import AppBackground, { SharedBackgroundProvider } from "./components/AppBackground"
 import BottomNav from "./components/BottomNav"
+import OrientationGuard from "./components/OrientationGuard"
 import { useAuth } from "./context/AuthContext"
 import DeleteAccountScreen from "./pages/DeleteAccountScreen"
 import FlightScreen from "./pages/FlightScreen"
@@ -90,6 +91,23 @@ function usePendingInviteRedirect(isAuthenticated) {
   }, [isAuthenticated, location.pathname, navigate])
 }
 
+/** Springt beim Seitenwechsel nach oben, statt die Scroll-Position der alten Seite zu behalten. */
+function ScrollToTop() {
+  const { pathname } = useLocation()
+
+  useEffect(() => {
+    const root = document.documentElement
+    const previous = root.style.scrollBehavior
+
+    // Das globale "scroll-behavior: smooth" würde sonst sichtbar nach oben scrollen.
+    root.style.scrollBehavior = "auto"
+    window.scrollTo(0, 0)
+    root.style.scrollBehavior = previous
+  }, [pathname])
+
+  return null
+}
+
 function AppShell() {
   const location = useLocation()
   const { isAuthenticated, isLoading } = useAuth()
@@ -101,79 +119,78 @@ function AppShell() {
 
   usePendingInviteRedirect(isAuthenticated)
 
-  if (isLoading) {
-    return <SplashScreen />
-  }
-
   return (
-    <>
-      <AnimatedRoutes isAuthenticated={isAuthenticated} />
-      {(isAuthenticated || isDesignPreview) && !hideBottomNav && <BottomNav />}
-    </>
+    <SharedBackgroundProvider>
+      <ScrollToTop />
+      <OrientationGuard />
+      {isLoading ? (
+        <SplashScreen />
+      ) : (
+        <>
+          <AppRoutes isAuthenticated={isAuthenticated} />
+          {(isAuthenticated || isDesignPreview) && !hideBottomNav && <BottomNav />}
+        </>
+      )}
+    </SharedBackgroundProvider>
   )
 }
 
-function AnimatedRoutes({ isAuthenticated }) {
-  const location = useLocation()
-  const routeKey = `${location.pathname}${location.search}`
-
+function AppRoutes({ isAuthenticated }) {
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <Routes location={location} key={routeKey}>
+    <Routes>
+      <Route
+        path="/login"
+        element={
+          isAuthenticated ? (
+            <Navigate to="/" replace />
+          ) : (
+            <PageTransition>
+              <LoginScreen />
+            </PageTransition>
+          )
+        }
+      />
+
+      {PUBLIC_ROUTES.map(({ path, element }) => (
         <Route
-          path="/login"
+          key={path}
+          path={path}
+          element={<PageTransition>{element}</PageTransition>}
+        />
+      ))}
+
+      {DesignGallery && (
+        <Route
+          path="/design"
           element={
-            isAuthenticated ? (
-              <Navigate to="/" replace />
-            ) : (
-              <PageTransition>
-                <LoginScreen />
-              </PageTransition>
-            )
+            <Suspense fallback={null}>
+              <DesignGallery />
+            </Suspense>
           }
         />
+      )}
 
-        {PUBLIC_ROUTES.map(({ path, element }) => (
-          <Route
-            key={path}
-            path={path}
-            element={<PageTransition>{element}</PageTransition>}
-          />
-        ))}
-
-        {DesignGallery && (
-          <Route
-            path="/design"
-            element={
-              <Suspense fallback={null}>
-                <DesignGallery />
-              </Suspense>
-            }
-          />
-        )}
-
-        {PROTECTED_ROUTES.map(({ path, element }) => (
-          <Route
-            key={path}
-            path={path}
-            element={
-              <ProtectedRoute isAuthenticated={isAuthenticated}>
-                <PageTransition>{element}</PageTransition>
-              </ProtectedRoute>
-            }
-          />
-        ))}
-
-        {ADMIN_ROUTES.map(({ path, element }) => (
-          <Route key={path} path={path} element={<AdminRoute>{element}</AdminRoute>} />
-        ))}
-
+      {PROTECTED_ROUTES.map(({ path, element }) => (
         <Route
-          path="*"
-          element={<Navigate to={isAuthenticated ? "/" : "/login"} replace />}
+          key={path}
+          path={path}
+          element={
+            <ProtectedRoute isAuthenticated={isAuthenticated}>
+              <PageTransition>{element}</PageTransition>
+            </ProtectedRoute>
+          }
         />
-      </Routes>
-    </AnimatePresence>
+      ))}
+
+      {ADMIN_ROUTES.map(({ path, element }) => (
+        <Route key={path} path={path} element={<AdminRoute>{element}</AdminRoute>} />
+      ))}
+
+      <Route
+        path="*"
+        element={<Navigate to={isAuthenticated ? "/" : "/login"} replace />}
+      />
+    </Routes>
   )
 }
 
@@ -187,13 +204,22 @@ function ProtectedRoute({ children, isAuthenticated }) {
   return children
 }
 
+/**
+ * Seitenwechsel: nur eine kurze Einblendung, ohne Warten auf die alte Seite und
+ * ohne Verschiebung. Eine Verschiebung (transform) würde jedes position:fixed
+ * darin (Speichern-Leiste, Dialoge) während der Animation falsch positionieren.
+ * Der Schlüssel erzeugt die Seite bei jedem Wechsel neu.
+ */
 function PageTransition({ children }) {
+  const { pathname } = useLocation()
+  const reduceMotion = useReducedMotion()
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.2, ease: "easeOut" }}
+      key={pathname}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: reduceMotion ? 0 : 0.16, ease: "easeOut" }}
     >
       {children}
     </motion.div>

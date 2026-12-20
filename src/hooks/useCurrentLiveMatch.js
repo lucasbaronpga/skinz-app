@@ -1,11 +1,19 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useAuth } from "../context/AuthContext"
 import { apiRequest } from "../utils/api.js"
+import { makeCacheKey, readCache, writeCache } from "../utils/apiCache.js"
 
 const POLL_INTERVAL_MS = 20000
 
-/** Lädt das laufende oder pausierte Match des Nutzers und hält es aktuell. */
+/**
+ * Lädt das laufende oder pausierte Match des Nutzers und hält es aktuell.
+ * Liegen schon Daten im Zwischenspeicher, erscheinen sie sofort (loading false).
+ */
 export default function useCurrentLiveMatch() {
-  const [state, setState] = useState({ loading: true, match: null })
+  const { user } = useAuth()
+  const cacheKey = makeCacheKey(user?.id, "live-current")
+  const cached = useMemo(() => readCache(cacheKey), [cacheKey])
+  const [state, setState] = useState({ key: null, match: null })
 
   useEffect(() => {
     let isCancelled = false
@@ -13,13 +21,17 @@ export default function useCurrentLiveMatch() {
     function load() {
       apiRequest("/api/live/current")
         .then((data) => {
-          if (!isCancelled) setState({ loading: false, match: data.match ?? null })
+          const match = data.match ?? null
+
+          writeCache(cacheKey, { match })
+
+          if (!isCancelled) setState({ key: cacheKey, match })
         })
         .catch((error) => {
           if (isCancelled) return
 
           console.error("Current match failed.", error)
-          setState((current) => ({ ...current, loading: false }))
+          setState((current) => ({ key: cacheKey, match: current.key === cacheKey ? current.match : null }))
         })
     }
 
@@ -38,7 +50,12 @@ export default function useCurrentLiveMatch() {
       window.clearInterval(timer)
       document.removeEventListener("visibilitychange", handleVisibility)
     }
-  }, [])
+  }, [cacheKey])
 
-  return state
+  const isCurrent = state.key === cacheKey
+
+  return {
+    loading: !isCurrent && cached === undefined,
+    match: isCurrent ? state.match : cached?.match ?? null,
+  }
 }
