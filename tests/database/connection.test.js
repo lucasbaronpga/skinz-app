@@ -8,6 +8,8 @@ import {
 
 const productionRuntimeUrl =
   "postgresql://skinz_runtime_v2:mock-password@ep-weathered-mouse-a2s1gfzo-pooler.eu-central-1.aws.neon.tech/neondb"
+const previewRuntimeUrl =
+  "postgresql://skinz_runtime_v2:mock-password@ep-polished-bonus-a2fswpdu-pooler.eu-central-1.aws.neon.tech/neondb"
 
 function createMockClientFactory() {
   const urls = []
@@ -78,6 +80,56 @@ test("missing production runtime URL fails without falling back", () => {
   })
   assert.deepEqual(urls, [])
 })
+
+test("preview uses the test endpoint when NODE_ENV is production", () => {
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "preview",
+      SKINZ_RUNTIME_DATABASE_URL: previewRuntimeUrl,
+    },
+    createSqlClient,
+  })
+
+  database.getSql()
+  assert.deepEqual(urls, [previewRuntimeUrl])
+})
+
+test("preview rejects the production endpoint", () => {
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "preview",
+      SKINZ_RUNTIME_DATABASE_URL: productionRuntimeUrl,
+    },
+    createSqlClient,
+  })
+
+  assert.throws(database.getSql, /Preview-konfiguration \(host\)/)
+  assert.deepEqual(urls, [])
+})
+
+test(
+  "preview does not fall back to DATABASE_URL when its runtime URL is missing",
+  () => {
+    const { createSqlClient, urls } = createMockClientFactory()
+    const database = createDatabaseClients({
+      environment: {
+        NODE_ENV: "production",
+        VERCEL_ENV: "preview",
+        DATABASE_URL: productionRuntimeUrl,
+      },
+      createSqlClient,
+    })
+
+    assert.throws(database.getSql, {
+      message: RUNTIME_DATABASE_URL_MISSING_MESSAGE,
+    })
+    assert.deepEqual(urls, [])
+  }
+)
 
 test("explicit local legacy mode uses DATABASE_URL", () => {
   const legacyUrl = "postgresql://legacy:mock@legacy.example.invalid/skinz"
@@ -172,6 +224,21 @@ test("production validates the configured identity before creating a client", ()
 
   database.getSql()
   assert.deepEqual(urls, [productionRuntimeUrl])
+})
+
+test("production rejects the preview endpoint", () => {
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      SKINZ_RUNTIME_DATABASE_URL: previewRuntimeUrl,
+    },
+    createSqlClient,
+  })
+
+  assert.throws(database.getSql, /Produktionskonfiguration \(host\)/)
+  assert.deepEqual(urls, [])
 })
 
 test("malformed production URL errors do not include credentials", () => {
