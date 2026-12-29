@@ -14,6 +14,7 @@
     "check": "npm run lint && npm run test && npm run build",
     "db:check": "node --env-file=.env.local scripts/check-database.js",
     "db:migrate": "node --env-file=.env.local scripts/migrate-database.js",
+    "db:migrate:check": "node --env-file=.env.local scripts/migrate-database.js --check",
     "db:create-admin": "node --env-file=.env.local scripts/create-admin.js",
     "preview": "vite preview",
     "icons": "node scripts/generate-icons.js"
