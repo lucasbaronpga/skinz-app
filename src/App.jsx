@@ -127,13 +127,18 @@ function AppShell() {
     <SharedBackgroundProvider>
       <ScrollToTop />
       <OrientationGuard />
-      {isLoading ? (
-        <SplashScreen />
-      ) : (
-        <>
+      <a className="skip-link" href="#main-content">
+        Zum Inhalt springen
+      </a>
+      <main id="main-content" tabIndex={-1}>
+        {isLoading ? (
+          <SplashScreen />
+        ) : (
           <AppRoutes isAuthenticated={isAuthenticated} />
-          {(isAuthenticated || isDesignPreview) && !hideBottomNav && <BottomNav />}
-        </>
+        )}
+      </main>
+      {!isLoading && (isAuthenticated || isDesignPreview) && !hideBottomNav && (
+        <BottomNav />
       )}
     </SharedBackgroundProvider>
   )

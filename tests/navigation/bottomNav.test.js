@@ -69,6 +69,16 @@ describe("Untere Navigation", () => {
     assert.match(nav, /import "\.\/BottomNav\.css"/)
   })
 
+  it("verwendet auf schmalen Displays kurze Labels und hält Touch-Flächen bei 44px", () => {
+    assert.match(nav, /compactLabel: "Neu"/)
+    assert.match(nav, /compactLabel: "Rang"/)
+    assert.match(nav, /min-h-\[44px\] min-w-\[44px\]/)
+    assert.match(nav, /focus-visible:ring-\[rgb\(var\(--fw\)\)\]/)
+    assert.match(rules, /@media \(max-width: 380px\)/)
+    assert.match(rules, /\.bottom-nav__label--full \{\s*display: none;/)
+    assert.match(rules, /\.bottom-nav__label--compact \{\s*display: inline;/)
+  })
+
   it("hält die Stil-Leitplanken der App ein", () => {
     assert.ok(!nav.includes("font-black"))
     assert.doesNotMatch(nav, /rounded-\[(2[6-9]|[3-9]\d)px\]/)

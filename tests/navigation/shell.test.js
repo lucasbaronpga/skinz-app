@@ -41,6 +41,16 @@ describe("Seitenwechsel", () => {
     assert.match(app, /isLoading \? \(\s*<SplashScreen \/>/)
   })
 
+  it("stellt einen globalen Main-Landmark mit fokussierbarem Skip-Link bereit", () => {
+    assert.match(app, /href="#main-content"[\s\S]*?Zum Inhalt springen/)
+    assert.match(app, /<main id="main-content" tabIndex=\{-1\}>/)
+    assert.doesNotMatch(read("src/components/AuthCard.jsx"), /<main/)
+
+    const styles = read("src/index.css")
+    assert.match(styles, /\.skip-link:focus-visible/)
+    assert.match(styles, /#main-content:focus/)
+  })
+
   it("schützt private Seiten weiter durch die Anmeldung", () => {
     assert.match(routes, /<ProtectedRoute isAuthenticated=\{isAuthenticated\}>\{element\}<\/ProtectedRoute>/)
     assert.match(routes, /<AdminRoute>\{element\}<\/AdminRoute>/)

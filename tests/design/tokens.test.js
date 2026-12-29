@@ -63,6 +63,7 @@ function collectUsages(extend) {
 
 describe("Design-Tokens", () => {
   const lightTokens = parseTokens(extractBlock(':root,\n[class*="bg-[#071819]"] {'))
+  const lightSurfaceTokens = parseTokens(extractBlock(":root {\n  --page:"))
   const darkTokens = parseTokens(extractBlock(':root[data-theme="dark"] {'))
   const usages = collectUsages(tailwindConfig.theme.extend)
 
@@ -87,6 +88,25 @@ describe("Design-Tokens", () => {
     ;[...darkTokens.values()].forEach((rgb) =>
       rgb.forEach((channel) => assert.ok(channel >= 0 && channel <= 255))
     )
+  })
+
+  it("hält gedämpften Text auf der hellen Seitenfläche bei mindestens 4,5:1", () => {
+    const luminance = (rgb) =>
+      rgb.reduce((total, channel, index) => {
+        const value = channel / 255
+        const linear =
+          value <= 0.04045
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4
+        return total + linear * [0.2126, 0.7152, 0.0722][index]
+      }, 0)
+    const pageLuminance = luminance(lightSurfaceTokens.get("page"))
+    const mutedLuminance = luminance(lightSurfaceTokens.get("ink-mute"))
+    const contrast =
+      (Math.max(pageLuminance, mutedLuminance) + 0.05) /
+      (Math.min(pageLuminance, mutedLuminance) + 0.05)
+
+    assert.ok(contrast >= 4.5, `Kontrast ist nur ${contrast.toFixed(2)}:1`)
   })
 
   it("macht Text im Dunkelmodus heller und Flächen dunkler als im Hellmodus", () => {

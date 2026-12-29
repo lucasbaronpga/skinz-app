@@ -22,6 +22,20 @@
   -webkit-touch-callout: none;
 }
 
+.bottom-nav__label--compact {
+  display: none;
+}
+
 .bottom-nav__item:active {
   background-color: rgb(var(--fill));
+}
+
+@media (max-width: 380px) {
+  .bottom-nav__label--full {
+    display: none;
+  }
+
+  .bottom-nav__label--compact {
+    display: inline;
+  }
 }

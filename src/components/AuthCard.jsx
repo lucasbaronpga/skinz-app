@@ -8,7 +8,7 @@ export default function AuthCard({ title, subtitle, children, footer = null }) {
   return (
     <div className="relative min-h-[100dvh] overflow-x-hidden text-ink">
       <AppBackground />
-      <main className="relative mx-auto flex min-h-[100dvh] max-w-md flex-col px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(2rem+env(safe-area-inset-top))]">
+      <div className="relative mx-auto flex min-h-[100dvh] max-w-md flex-col px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(2rem+env(safe-area-inset-top))]">
         <div className="flex items-center gap-3">
           <div
             aria-hidden="true"
@@ -29,7 +29,7 @@ export default function AuthCard({ title, subtitle, children, footer = null }) {
         <div className="mt-8">{children}</div>
 
         {footer && <div className="mt-8 text-center">{footer}</div>}
-      </main>
+      </div>
     </div>
   )
 }

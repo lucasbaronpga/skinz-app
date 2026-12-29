@@ -86,7 +86,7 @@
   --line: 0 0 0;
   --ink: 10 10 10;
   --ink-soft: 64 64 64;
-  --ink-mute: 118 118 118;
+  --ink-mute: 110 110 110;
   --fw: 0 104 71;
   --fw-deep: 0 74 50;
   --on-accent: 255 255 255;
@@ -243,6 +243,29 @@ body {
   background: rgb(var(--page));
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+.skip-link {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 1rem;
+  z-index: 1100;
+  padding: 0.75rem 1rem;
+  border-radius: 9999px;
+  background: rgb(var(--ink));
+  color: rgb(var(--page));
+  transform: translateY(calc(-100% - 1rem));
+}
+
+.skip-link:focus-visible {
+  outline: 3px solid rgb(var(--fw));
+  outline-offset: 3px;
+  transform: translateY(0);
+}
+
+#main-content:focus {
+  outline: 3px solid rgb(var(--fw) / 0.55);
+  outline-offset: -3px;
 }
 
 #root {

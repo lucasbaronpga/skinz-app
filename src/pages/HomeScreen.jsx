@@ -12,6 +12,7 @@ import { Button, Card, StatTile, TopBar } from "../ui/index.js"
 import cn from "../ui/cn.js"
 import { getMoneyTextClass, getToParTextClass } from "../ui/scoreStyles.js"
 import { formatCents, formatDate, formatSkinz, formatToPar } from "../utils/format.js"
+import { getHomeLeaderboardState } from "../utils/homeLeaderboard.js"
 import { getCompletedMatches, getMatchTitle, getModeLabel, getStandings } from "../utils/matchHistory.js"
 
 function Section({ title, action, children }) {
@@ -51,11 +52,22 @@ export default function HomeScreen() {
   const { match: liveMatch, loading: liveLoading } = useCurrentLiveMatch()
   const { matches } = useMatchHistory()
   const { data: me } = useApi("/api/stats/me")
-  const { data: board } = useApi("/api/stats/leaderboard?sort=earnings")
+  const {
+    data: board,
+    loading: boardLoading,
+    error: boardError,
+    reload: reloadBoard,
+  } = useApi("/api/stats/leaderboard?sort=earnings")
   const stats = me?.stats
   const lastMatch = getCompletedMatches(matches)[0] ?? null
   const lastResult = lastMatch ? getStandings(lastMatch, user?.id).find((player) => player.isMe) : null
-  const topThree = (board?.rows ?? []).slice(0, 3)
+  const boardRows = Array.isArray(board?.rows) ? board.rows : []
+  const leaderboardState = getHomeLeaderboardState({
+    loading: boardLoading,
+    error: boardError,
+    rows: boardRows,
+  })
+  const topThree = boardRows.slice(0, 3)
 
   return (
     <div className="relative min-h-[100dvh] overflow-x-hidden pb-[calc(8.5rem+env(safe-area-inset-bottom))] text-ink">
@@ -140,7 +152,28 @@ export default function HomeScreen() {
             </Link>
           }
         >
-          {topThree.length === 0 ? (
+          {leaderboardState === "loading" ? (
+            <Card
+              role="status"
+              aria-live="polite"
+              className="px-4 py-5 text-center text-sm font-medium text-ink-mute"
+            >
+              Leaderboard wird geladen…
+            </Card>
+          ) : leaderboardState === "error" ? (
+            <Card role="alert" className="px-4 py-5 text-center">
+              <p className="text-sm font-medium text-ink-mute">
+                Das Leaderboard konnte nicht geladen werden. Bitte versuche es erneut.
+              </p>
+              <Button
+                variant="primary"
+                className="mt-4 w-full"
+                onClick={reloadBoard}
+              >
+                Erneut versuchen
+              </Button>
+            </Card>
+          ) : leaderboardState === "empty" ? (
             <Card className="px-4 py-5 text-center text-sm font-medium text-ink-mute">
               Noch keine Runden in dieser Saison.
             </Card>
@@ -167,12 +200,6 @@ export default function HomeScreen() {
             </Card>
           )}
         </Section>
-
-        {!liveLoading && !liveMatch && !lastMatch && (
-          <Button variant="primary" size="lg" className="mt-9 w-full" onClick={() => navigate("/round")}>
-            Erste Runde starten
-          </Button>
-        )}
       </div>
     </div>
   )
