@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless"
+import { getSql } from "../lib/database.js"
 
 /**
  * Schaltet ein Konto frei (Status "active", E-Mail als bestätigt markiert).
@@ -9,12 +9,7 @@ import { neon } from "@neondatabase/serverless"
  *   node --env-file=.env.local scripts/activate-user.js name@example.de
  */
 
-if (!process.env.DATABASE_URL) {
-  console.error("DATABASE_URL ist nicht gesetzt. Bitte mit --env-file=.env.local starten.")
-  process.exit(1)
-}
-
-const sql = neon(process.env.DATABASE_URL)
+const sql = getSql()
 const identifier = String(process.argv[2] ?? "").trim()
 
 if (!identifier) {

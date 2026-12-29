@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { getSql } from "../lib/database.js"
 
 /**
  * Legt die Golfplätze für Skinz an (nur 18-Loch-Plätze, die 9-Loch-Runden
@@ -204,13 +205,7 @@ async function main() {
 
   if (CHECK_ONLY) return
 
-  if (!process.env.DATABASE_URL) {
-    console.error("DATABASE_URL ist nicht gesetzt. Bitte mit --env-file=.env.local starten.")
-    process.exit(1)
-  }
-
-  const { neon } = await import("@neondatabase/serverless")
-  const sql = neon(process.env.DATABASE_URL)
+  const sql = getSql()
 
   // Pflichtspalten ohne Standardwert, die dieses Skript nicht füllt, würden das Anlegen sonst mitten drin abbrechen.
   const provided = {

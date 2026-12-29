@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless"
+import { getSql } from "../lib/database.js"
 
 /**
  * Räumt vor dem Go-live auf:
@@ -24,12 +24,7 @@ const shortNames = usersArgument
       .filter(Boolean)
   : []
 
-if (!process.env.DATABASE_URL) {
-  console.error("DATABASE_URL ist nicht gesetzt. Bitte mit --env-file=.env.local starten.")
-  process.exit(1)
-}
-
-const sql = neon(process.env.DATABASE_URL)
+const sql = getSql()
 
 const allUsers = await sql`
   SELECT display_name, short_name, role, status

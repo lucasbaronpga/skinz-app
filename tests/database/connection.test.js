@@ -1,61 +1,278 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import {
+  createDatabaseClients,
+  MIGRATION_DATABASE_URL_MISSING_MESSAGE,
+  RUNTIME_DATABASE_URL_MISSING_MESSAGE,
+} from "../../lib/database.js"
 
-const databaseModuleUrl = new URL("../../lib/database.js", import.meta.url)
-let moduleCounter = 0
+const productionRuntimeUrl =
+  "postgresql://skinz_runtime_v2:mock-password@ep-weathered-mouse-a2s1gfzo-pooler.eu-central-1.aws.neon.tech/neondb"
 
-async function loadFreshDatabaseModule() {
-  const url = new URL(databaseModuleUrl)
-  url.searchParams.set("test", String(++moduleCounter))
-  return import(url.href)
-}
+function createMockClientFactory() {
+  const urls = []
+  const createSqlClient = (url) => {
+    urls.push(url)
+    const client = async () => []
 
-function restoreEnvironment(environment) {
-  for (const [name, value] of Object.entries(environment)) {
-    if (value === undefined) delete process.env[name]
-    else process.env[name] = value
-  }
-}
-
-test("runtime and migration clients use separate environment variables and caches", async () => {
-  const originalEnvironment = {
-    DATABASE_URL: process.env.DATABASE_URL,
-    DATABASE_MIGRATION_URL: process.env.DATABASE_MIGRATION_URL,
+    client.query = async () => []
+    client.transaction = async () => []
+    return client
   }
 
-  try {
-    process.env.DATABASE_URL =
-      "postgresql://test:test@runtime.example.invalid/skinz"
-    delete process.env.DATABASE_MIGRATION_URL
+  return { createSqlClient, urls }
+}
 
-    const runtimeDatabase = await loadFreshDatabaseModule()
-    const runtimeClient = runtimeDatabase.getSql()
+test("runtime uses SKINZ_RUNTIME_DATABASE_URL exclusively", () => {
+  const runtimeUrl = "postgresql://runtime:mock@runtime.example.invalid/skinz"
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "development",
+      SKINZ_RUNTIME_DATABASE_URL: runtimeUrl,
+      DATABASE_URL: "postgresql://legacy:mock@legacy.example.invalid/skinz",
+      SKINZ_ALLOW_LEGACY_DATABASE: "true",
+    },
+    createSqlClient,
+  })
 
-    assert.equal(typeof runtimeClient, "function")
-    assert.strictEqual(runtimeDatabase.getSql(), runtimeClient)
-    assert.throws(runtimeDatabase.getMigrationSql, {
-      message: runtimeDatabase.MIGRATION_DATABASE_URL_MISSING_MESSAGE,
+  const sql = database.getSql()
+
+  assert.equal(typeof sql, "function")
+  assert.deepEqual(urls, [runtimeUrl])
+  assert.strictEqual(database.getSql(), sql)
+})
+
+test("module setup and client selection do not execute SQL", () => {
+  let factoryCalls = 0
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "development",
+      SKINZ_RUNTIME_DATABASE_URL:
+        "postgresql://runtime:mock@runtime.example.invalid/skinz",
+    },
+    createSqlClient: () => {
+      factoryCalls += 1
+      return async () => []
+    },
+  })
+
+  assert.equal(factoryCalls, 0)
+  database.getSql()
+  assert.equal(factoryCalls, 1)
+})
+
+test("missing production runtime URL fails without falling back", () => {
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      DATABASE_URL: "postgresql://legacy:mock@legacy.example.invalid/skinz",
+    },
+    createSqlClient,
+  })
+
+  assert.throws(database.getSql, {
+    message: RUNTIME_DATABASE_URL_MISSING_MESSAGE,
+  })
+  assert.deepEqual(urls, [])
+})
+
+test("explicit local legacy mode uses DATABASE_URL", () => {
+  const legacyUrl = "postgresql://legacy:mock@legacy.example.invalid/skinz"
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "development",
+      DATABASE_URL: legacyUrl,
+      SKINZ_ALLOW_LEGACY_DATABASE: "true",
+    },
+    createSqlClient,
+  })
+
+  database.getSql()
+  assert.deepEqual(urls, [legacyUrl])
+})
+
+test("production rejects the legacy flag even when the new URL is configured", () => {
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      SKINZ_RUNTIME_DATABASE_URL: productionRuntimeUrl,
+      SKINZ_ALLOW_LEGACY_DATABASE: "true",
+    },
+    createSqlClient,
+  })
+
+  assert.throws(database.getSql, /ausschließlich in lokaler Entwicklung/)
+  assert.deepEqual(urls, [])
+})
+
+test("legacy mode is rejected outside local development", () => {
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://legacy:mock@legacy.example.invalid/skinz",
+      SKINZ_ALLOW_LEGACY_DATABASE: "true",
+    },
+    createSqlClient,
+  })
+
+  assert.throws(database.getSql, /ausschließlich in lokaler Entwicklung/)
+  assert.deepEqual(urls, [])
+})
+
+for (const [field, expectedMessage, runtimeUrl] of [
+  [
+    "Benutzer",
+    "user",
+    "postgresql://wrong_role:mock-password@ep-weathered-mouse-a2s1gfzo-pooler.eu-central-1.aws.neon.tech/neondb",
+  ],
+  [
+    "Host",
+    "host",
+    "postgresql://skinz_runtime_v2:mock-password@wrong.example.invalid/neondb",
+  ],
+  [
+    "Datenbank",
+    "database",
+    "postgresql://skinz_runtime_v2:mock-password@ep-weathered-mouse-a2s1gfzo-pooler.eu-central-1.aws.neon.tech/wrong_db",
+  ],
+]) {
+  test(`production rejects an unexpected database ${field}`, () => {
+    const { createSqlClient, urls } = createMockClientFactory()
+    const database = createDatabaseClients({
+      environment: {
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+        SKINZ_RUNTIME_DATABASE_URL: runtimeUrl,
+      },
+      createSqlClient,
     })
 
-    delete process.env.DATABASE_URL
-    process.env.DATABASE_MIGRATION_URL =
-      "postgresql://test:test@migration.example.invalid/skinz"
+    assert.throws(database.getSql, new RegExp(expectedMessage))
+    assert.deepEqual(urls, [])
+  })
+}
 
-    const migrationDatabase = await loadFreshDatabaseModule()
-    const migrationClient = migrationDatabase.getMigrationSql()
+test("production validates the configured identity before creating a client", () => {
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      SKINZ_RUNTIME_DATABASE_URL: productionRuntimeUrl,
+    },
+    createSqlClient,
+  })
 
-    assert.equal(typeof migrationClient, "function")
-    assert.strictEqual(migrationDatabase.getMigrationSql(), migrationClient)
-    assert.throws(migrationDatabase.getSql, /DATABASE_URL ist nicht gesetzt/)
+  database.getSql()
+  assert.deepEqual(urls, [productionRuntimeUrl])
+})
 
-    process.env.DATABASE_URL =
-      "postgresql://test:test@runtime.example.invalid/skinz"
-    const isolatedDatabase = await loadFreshDatabaseModule()
-    assert.notStrictEqual(
-      isolatedDatabase.getSql(),
-      isolatedDatabase.getMigrationSql()
-    )
-  } finally {
-    restoreEnvironment(originalEnvironment)
-  }
+test("malformed production URL errors do not include credentials", () => {
+  const secret = "mock-secret-that-must-not-leak"
+  const connectionString = `not-a-url-${secret}`
+  const { createSqlClient } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      SKINZ_RUNTIME_DATABASE_URL: connectionString,
+    },
+    createSqlClient,
+  })
+
+  assert.throws(database.getSql, (error) => {
+    assert.match(error.message, /SKINZ_RUNTIME_DATABASE_URL/)
+    assert.doesNotMatch(error.message, /mock-secret-that-must-not-leak/)
+    assert.doesNotMatch(error.message, /not-a-url/)
+    return true
+  })
+})
+
+test("production identity errors do not expose connection secrets", () => {
+  const secret = "mock-secret-that-must-not-leak"
+  const connectionString = `postgresql://wrong_role:${secret}@ep-weathered-mouse-a2s1gfzo-pooler.eu-central-1.aws.neon.tech/neondb`
+  const { createSqlClient } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      SKINZ_RUNTIME_DATABASE_URL: connectionString,
+    },
+    createSqlClient,
+  })
+
+  assert.throws(database.getSql, (error) => {
+    assert.match(error.message, /user/)
+    assert.doesNotMatch(error.message, /mock-secret-that-must-not-leak/)
+    assert.doesNotMatch(error.message, /postgresql:\/\//)
+    return true
+  })
+})
+
+test("runtime client initialization errors do not expose connection secrets", () => {
+  const secret = "mock-secret-that-must-not-leak"
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      SKINZ_RUNTIME_DATABASE_URL: productionRuntimeUrl.replace(
+        "mock-password",
+        secret
+      ),
+    },
+    createSqlClient: (url) => {
+      throw new Error(url)
+    },
+  })
+
+  assert.throws(database.getSql, (error) => {
+    assert.match(error.message, /Runtime-Datenbankclient/)
+    assert.doesNotMatch(error.message, /mock-secret-that-must-not-leak/)
+    assert.doesNotMatch(error.message, /postgresql:\/\//)
+    return true
+  })
+})
+
+test("migration client uses only DATABASE_MIGRATION_URL", () => {
+  const migrationUrl =
+    "postgresql://migration:mock@migration.example.invalid/skinz"
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      SKINZ_RUNTIME_DATABASE_URL: productionRuntimeUrl,
+      DATABASE_URL: "postgresql://legacy:mock@legacy.example.invalid/skinz",
+      DATABASE_MIGRATION_URL: migrationUrl,
+    },
+    createSqlClient,
+  })
+
+  database.getMigrationSql()
+
+  assert.deepEqual(urls, [migrationUrl])
+})
+
+test("migration client does not fall back to either runtime variable", () => {
+  const { createSqlClient, urls } = createMockClientFactory()
+  const database = createDatabaseClients({
+    environment: {
+      NODE_ENV: "production",
+      SKINZ_RUNTIME_DATABASE_URL: productionRuntimeUrl,
+      DATABASE_URL: "postgresql://legacy:mock@legacy.example.invalid/skinz",
+    },
+    createSqlClient,
+  })
+
+  assert.throws(database.getMigrationSql, {
+    message: MIGRATION_DATABASE_URL_MISSING_MESSAGE,
+  })
+  assert.deepEqual(urls, [])
 })

@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer"
 import bcrypt from "bcryptjs"
-import { neon } from "@neondatabase/serverless"
+import { getSql } from "../lib/database.js"
 
 /**
  * Setzt das Passwort eines Kontos zurück und meldet es überall ab.
@@ -12,11 +12,6 @@ import { neon } from "@neondatabase/serverless"
 
 const [identifier, newPassword] = process.argv.slice(2)
 
-if (!process.env.DATABASE_URL) {
-  console.error("DATABASE_URL ist nicht gesetzt. Bitte mit --env-file=.env.local starten.")
-  process.exit(1)
-}
-
 if (!identifier || !newPassword) {
   console.error('Aufruf: node --env-file=.env.local scripts/reset-password.js KÜRZEL "neues Passwort"')
   process.exit(1)
@@ -27,7 +22,7 @@ if (newPassword.length < 12 || Buffer.byteLength(newPassword, "utf8") > 72) {
   process.exit(1)
 }
 
-const sql = neon(process.env.DATABASE_URL)
+const sql = getSql()
 const hash = await bcrypt.hash(newPassword, 12)
 const rows = await sql`
   UPDATE users

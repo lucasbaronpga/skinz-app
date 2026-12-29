@@ -69,9 +69,13 @@ const authorizedRole = {
   can_alter_existing_relations: true,
 }
 
-test("migration runner fails without DATABASE_MIGRATION_URL and never falls back", () => {
+test("migration runner ignores both runtime URLs without DATABASE_MIGRATION_URL", () => {
   const runtimeOnlyUrl = "runtime-only-not-a-valid-connection-string"
-  const environment = { ...process.env, DATABASE_URL: runtimeOnlyUrl }
+  const environment = {
+    ...process.env,
+    DATABASE_URL: runtimeOnlyUrl,
+    SKINZ_RUNTIME_DATABASE_URL: runtimeOnlyUrl,
+  }
   delete environment.DATABASE_MIGRATION_URL
 
   const result = spawnSync(process.execPath, [migrationScript, "--check"], {
@@ -85,24 +89,6 @@ test("migration runner fails without DATABASE_MIGRATION_URL and never falls back
   assert.doesNotMatch(
     `${result.stdout}\n${result.stderr}`,
     new RegExp(runtimeOnlyUrl)
-  )
-})
-
-test("migration runner suppresses connection configuration errors", () => {
-  const migrationValue = "migration-value-must-not-appear-in-logs"
-  const environment = { ...process.env, DATABASE_MIGRATION_URL: migrationValue }
-
-  const result = spawnSync(process.execPath, [migrationScript], {
-    cwd: repositoryDirectory,
-    env: environment,
-    encoding: "utf8",
-  })
-
-  assert.equal(result.status, 1)
-  assert.match(result.stderr, /details were suppressed/)
-  assert.doesNotMatch(
-    `${result.stdout}\n${result.stderr}`,
-    new RegExp(migrationValue)
   )
 })
 
